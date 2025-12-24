@@ -86,7 +86,7 @@ public class MainFrame extends JFrame {
         add(toolBar, BorderLayout.NORTH);
 
         // 更新表格列名，添加"评论"列
-        String[] columns = {"ID", "标题", "作者@版块", "附件", "发布时间", "浏览", "点赞", "评论", "置顶"};
+        String[] columns = {"ID", "标题", "作者@版块", "附件", "发布时间", "浏览", "点赞", "是否置顶", "评论"};
         tableModel = new DefaultTableModel(columns, 0) {
             @Override
             public boolean isCellEditable(int row, int column) {
@@ -96,10 +96,13 @@ public class MainFrame extends JFrame {
             @Override
             public Class<?> getColumnClass(int columnIndex) {
                 if (columnIndex == 0 || columnIndex == 5 || columnIndex == 6 || columnIndex == 7) {
-                    return Integer.class;
+                    return Integer.class;  // ID、浏览、点赞、评论列
+                } else if (columnIndex == 8) {
+                    return String.class;   // 置顶列（显示"是/否"）
                 }
                 return String.class;
             }
+
         };
 
         postTable = new JTable(tableModel);
@@ -114,8 +117,8 @@ public class MainFrame extends JFrame {
         postTable.getColumnModel().getColumn(4).setPreferredWidth(150); // 发布时间
         postTable.getColumnModel().getColumn(5).setPreferredWidth(60);  // 浏览
         postTable.getColumnModel().getColumn(6).setPreferredWidth(60);  // 点赞
-        postTable.getColumnModel().getColumn(7).setPreferredWidth(60);  // 评论
         postTable.getColumnModel().getColumn(8).setPreferredWidth(60);  // 置顶
+        postTable.getColumnModel().getColumn(7).setPreferredWidth(60);  // 评论
 
         // 设置列居中
         DefaultTableCellRenderer centerRenderer = new DefaultTableCellRenderer();
@@ -307,53 +310,6 @@ public class MainFrame extends JFrame {
             sectionCombo.addItem(s);
         }
         sectionCombo.setSelectedIndex(0);
-    }
-
-    // 加载帖子到表格（由PostController调用）
-    public void loadPostsToTable(java.util.List<Post> posts) {
-        tableModel.setRowCount(0);
-
-        if (posts == null || posts.isEmpty()) {
-            return;
-        }
-
-        for (Post post : posts) {
-            // 获取评论数
-            int commentCount = commentService.getCommentCount(post.getId());
-
-            // 处理附件显示
-            String attachmentInfo = "无";
-            if (post.getAttachment() != null && !post.getAttachment().trim().isEmpty()) {
-                if (post.getAttachment().toLowerCase().matches(".*\\.(jpg|jpeg|png|gif|bmp)$")) {
-                    attachmentInfo = "[图片]";
-                } else {
-                    attachmentInfo = "[附件]";
-                }
-            }
-
-            // 处理时间显示
-            String timeStr = "";
-            if (post.getCreateTime() != null) {
-                timeStr = post.getCreateTime().toString().substring(0, 19).replace("T", " ");
-            }
-
-            tableModel.addRow(new Object[]{
-                    post.getId(),
-                    post.isTop() ? "[置顶] " + post.getTitle() : post.getTitle(),
-                    post.getUsername() + " @ " + post.getSectionName(),
-                    attachmentInfo,
-                    timeStr,
-                    post.getViews(),
-                    post.getLikes(),
-                    commentCount,
-                    post.isTop() ? "是" : "否"
-            });
-        }
-
-        // 如果有数据，选中第一行
-        if (tableModel.getRowCount() > 0) {
-            postTable.setRowSelectionInterval(0, 0);
-        }
     }
 
     // 删除帖子

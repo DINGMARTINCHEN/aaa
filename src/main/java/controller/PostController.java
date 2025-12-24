@@ -118,7 +118,8 @@ public class PostController {
                         post.getCreateTime().toString().substring(0, Math.min(post.getCreateTime().toString().length(), 19)).replace("T", " "),
                         post.getViews(),
                         post.getLikes(),
-                        post.isTop() ? "是" : "否"
+                        post.isTop() ? "是" : "否",
+                        commentService.getCommentCount(post.getId())
                 });
 
             }
