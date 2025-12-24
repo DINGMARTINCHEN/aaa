@@ -28,6 +28,7 @@ public class MainFrame extends JFrame {
     private JButton profileButton;
     private JButton deleteButton;
     private JButton topButton;
+    private JButton undoButton;
     public PostController postController;
     private CommentService commentService;
 
@@ -68,79 +69,61 @@ public class MainFrame extends JFrame {
         searchLabel.setForeground(Color.BLACK);
         searchLabel.setFont(new Font("微软雅黑", Font.PLAIN, 14));
         toolBar.add(searchLabel);
-        searchField = new JTextField(20);
+        searchField = new JTextField(15);
         searchField.setFont(new Font("微软雅黑", Font.PLAIN, 14));
-
-        // 所有登录用户都可以搜索
         toolBar.add(searchField);
-
-        JButton searchBtn = new JButton("搜索");
-        searchBtn.setFont(new Font("微软雅黑", Font.BOLD, 14));
-        searchBtn.setBackground(new Color(30, 144, 255));
-        searchBtn.setForeground(Color.WHITE);
-        searchBtn.addActionListener(e -> postController.loadPosts());
-
-        // 所有登录用户都可以搜索
-        toolBar.add(searchBtn);
 
         add(toolBar, BorderLayout.NORTH);
 
-        // 更新表格列名，添加"评论"列
-        String[] columns = {"ID", "标题", "作者@版块", "附件", "发布时间", "浏览", "点赞", "是否置顶", "评论"};
-        tableModel = new DefaultTableModel(columns, 0) {
+        // 创建表格
+        tableModel = new DefaultTableModel(
+                new Object[][]{},
+                new String[]{"ID", "标题", "作者", "附件", "发布时间", "浏览量", "点赞数", "置顶", "评论数"}
+        ) {
             @Override
             public boolean isCellEditable(int row, int column) {
-                return false;
+                return false; // 不可编辑
             }
-
-            @Override
-            public Class<?> getColumnClass(int columnIndex) {
-                if (columnIndex == 0 || columnIndex == 5 || columnIndex == 6 || columnIndex == 7) {
-                    return Integer.class;  // ID、浏览、点赞、评论列
-                } else if (columnIndex == 8) {
-                    return String.class;   // 置顶列（显示"是/否"）
-                }
-                return String.class;
-            }
-
         };
 
         postTable = new JTable(tableModel);
         postTable.setFont(new Font("微软雅黑", Font.PLAIN, 14));
-        postTable.setRowHeight(35);
+        postTable.getTableHeader().setFont(new Font("微软雅黑", Font.BOLD, 14));
+        postTable.setRowHeight(30);
+        postTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
 
-        // 设置列宽
+        // 设置表格列宽
         postTable.getColumnModel().getColumn(0).setPreferredWidth(50);  // ID
         postTable.getColumnModel().getColumn(1).setPreferredWidth(300); // 标题
-        postTable.getColumnModel().getColumn(2).setPreferredWidth(200); // 作者@版块
-        postTable.getColumnModel().getColumn(3).setPreferredWidth(100); // 附件
+        postTable.getColumnModel().getColumn(2).setPreferredWidth(120); // 作者
+        postTable.getColumnModel().getColumn(3).setPreferredWidth(80);  // 附件
         postTable.getColumnModel().getColumn(4).setPreferredWidth(150); // 发布时间
-        postTable.getColumnModel().getColumn(5).setPreferredWidth(60);  // 浏览
-        postTable.getColumnModel().getColumn(6).setPreferredWidth(60);  // 点赞
-        postTable.getColumnModel().getColumn(8).setPreferredWidth(60);  // 置顶
-        postTable.getColumnModel().getColumn(7).setPreferredWidth(60);  // 评论
+        postTable.getColumnModel().getColumn(5).setPreferredWidth(80);  // 浏览量
+        postTable.getColumnModel().getColumn(6).setPreferredWidth(80);  // 点赞数
+        postTable.getColumnModel().getColumn(7).setPreferredWidth(50);  // 置顶
+        postTable.getColumnModel().getColumn(8).setPreferredWidth(80);  // 评论数
 
-        // 设置列居中
+        // 设置标题居中
         DefaultTableCellRenderer centerRenderer = new DefaultTableCellRenderer();
         centerRenderer.setHorizontalAlignment(JLabel.CENTER);
-        for (int i = 0; i < postTable.getColumnCount(); i++) {
-            if (i == 5 || i == 6 || i == 7 || i == 8) { // 数字列和置顶列居中
-                postTable.getColumnModel().getColumn(i).setCellRenderer(centerRenderer);
-            }
+        for (int i = 4; i < 9; i++) { // 从发布时间列开始居中
+            postTable.getColumnModel().getColumn(i).setCellRenderer(centerRenderer);
         }
 
         JScrollPane scrollPane = new JScrollPane(postTable);
         add(scrollPane, BorderLayout.CENTER);
 
-        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 20, 15));
-        buttonPanel.setBackground(new Color(245, 245, 245));
+        // 按钮面板
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 10));
+        buttonPanel.setBackground(new Color(240, 240, 240));
 
         // 发新帖按钮 - 所有用户都可以
         newPostButton = new JButton("发新帖");
         newPostButton.setFont(new Font("微软雅黑", Font.BOLD, 14));
-        newPostButton.setBackground(new Color(30, 144, 255));
-        newPostButton.setForeground(new Color(30, 144, 255));
+        newPostButton.setBackground(new Color(0, 128, 0));
+        newPostButton.setForeground(new Color(0, 128, 0));
         newPostButton.setPreferredSize(new Dimension(100, 40));
+        newPostButton.addActionListener(e -> postController.openNewPost());
         buttonPanel.add(newPostButton);
 
         // 刷新按钮 - 所有用户都可以
@@ -178,25 +161,35 @@ public class MainFrame extends JFrame {
         topButton.setForeground(new Color(255, 165, 0));
         topButton.setPreferredSize(new Dimension(100, 40));
         topButton.addActionListener(e -> toggleTop());
-        // 普通用户看不到置顶按钮
         if (!"user".equals(user.getRole())) {
             buttonPanel.add(topButton);
         }
 
-        // 个人信息维护按钮 - 所有用户都可以
-        profileButton = new JButton("个人信息");
+        // 撤销按钮 - 仅对管理员显示
+        undoButton = new JButton("撤销操作");
+        undoButton.setFont(new Font("微软雅黑", Font.BOLD, 14));
+        undoButton.setBackground(new Color(128, 128, 128));
+        undoButton.setForeground(new Color(128, 128, 128));
+        undoButton.setPreferredSize(new Dimension(100, 40));
+        undoButton.addActionListener(e -> postController.undoLastCommand());
+        if ("admin".equals(user.getRole())) {
+            buttonPanel.add(undoButton);
+        }
+
+        // 个人资料按钮 - 所有用户都可以
+        profileButton = new JButton("个人资料");
         profileButton.setFont(new Font("微软雅黑", Font.BOLD, 14));
-        profileButton.setBackground(new Color(255, 165, 0));
-        profileButton.setForeground(new Color(255, 165, 0));
+        profileButton.setBackground(new Color(128, 0, 128));
+        profileButton.setForeground(new Color(128, 0, 128));
         profileButton.setPreferredSize(new Dimension(100, 40));
+        profileButton.addActionListener(e -> postController.openProfileEdit());
         buttonPanel.add(profileButton);
 
         add(buttonPanel, BorderLayout.SOUTH);
 
-        newPostButton.addActionListener(e -> postController.openNewPost());
+        // 添加事件监听器
         refreshButton.addActionListener(e -> postController.loadPosts());
         viewDetailButton.addActionListener(e -> postController.viewPostDetail());
-        profileButton.addActionListener(e -> postController.openProfileEdit());
 
         // 【关键修复】排序方式切换时自动刷新
         sortCombo.addItemListener(e -> {
@@ -392,7 +385,7 @@ public class MainFrame extends JFrame {
             if (currentId == postId) {
                 tableModel.setValueAt(viewCount, i, 5);
                 tableModel.setValueAt(likeCount, i, 6);
-                tableModel.setValueAt(commentCount, i, 7);
+                tableModel.setValueAt(commentCount, i, 8);
                 break;
             }
         }

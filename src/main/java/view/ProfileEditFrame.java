@@ -3,6 +3,8 @@ package view;
 
 import controller.PostController;
 import model.User;
+import pattern.template.ConcreteUserProfileUpdater;
+import pattern.template.UserProfileTemplate;
 import service.UserService;
 
 import javax.swing.*;
@@ -12,6 +14,7 @@ public class ProfileEditFrame extends JFrame {
     private final User user;
     private final PostController controller;
     private final UserService userService;
+    private final UserProfileTemplate profileUpdater;
     private JTextField nicknameField;
     private JPasswordField oldPwdField;
     private JPasswordField newPwdField;
@@ -20,6 +23,7 @@ public class ProfileEditFrame extends JFrame {
         this.user = user;
         this.controller = controller;
         this.userService = new UserService();
+        this.profileUpdater = new ConcreteUserProfileUpdater();
         setTitle("个人信息维护");
         setSize(400, 300);
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
@@ -68,13 +72,27 @@ public class ProfileEditFrame extends JFrame {
         }
 
         // 更新用户信息
-        user.setNickname(nickname);
+        User updatedUser = new User();
+        updatedUser.setId(user.getId());
+        updatedUser.setUsername(user.getUsername());
+        updatedUser.setPassword(user.getPassword());
+        updatedUser.setRole(user.getRole());
+        updatedUser.setNickname(nickname);
+        
+        // 如果新密码不为空，则更新密码
         if (!newPwd.isEmpty()) {
-            user.setPassword(newPwd);
+            updatedUser.setPassword(newPwd);
         }
 
-        boolean success = userService.updateUser(user);
+        // 使用模板方法模式更新用户资料
+        boolean success = profileUpdater.updateUserProfile(updatedUser);
         if (success) {
+            // 更新原始用户对象
+            user.setNickname(nickname);
+            if (!newPwd.isEmpty()) {
+                user.setPassword(newPwd);
+            }
+            
             JOptionPane.showMessageDialog(this, "修改成功！");
             dispose();
             controller.loadPosts(); // 刷新界面显示新昵称

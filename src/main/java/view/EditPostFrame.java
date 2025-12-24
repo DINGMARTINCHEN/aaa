@@ -3,6 +3,8 @@ package view;
 
 import controller.PostController;
 import model.Post;
+import pattern.decorator.*;
+import pattern.factory.PostFactoryMethod;
 import util.HtmlSanitizer;
 
 import javax.swing.*;
@@ -88,15 +90,15 @@ public class EditPostFrame extends JFrame {
 
         // 基础格式化按钮
         JButton boldBtn = createToolBarButton("粗体", "B", new Color(51, 51, 51));
-        boldBtn.addActionListener(e -> insertHTML("<b>", "</b>"));
+        boldBtn.addActionListener(e -> applyBoldFormat());
         toolBar.add(boldBtn);
 
         JButton italicBtn = createToolBarButton("斜体", "I", new Color(51, 51, 51));
-        italicBtn.addActionListener(e -> insertHTML("<i>", "</i>"));
+        italicBtn.addActionListener(e -> applyItalicFormat());
         toolBar.add(italicBtn);
 
         JButton underlineBtn = createToolBarButton("下划线", "U", new Color(51, 51, 51));
-        underlineBtn.addActionListener(e -> insertHTML("<u>", "</u>"));
+        underlineBtn.addActionListener(e -> applyUnderlineFormat());
         toolBar.add(underlineBtn);
 
         toolBar.addSeparator();
@@ -279,15 +281,24 @@ public class EditPostFrame extends JFrame {
             }
         }
 
-        // 更新post对象
+        // 使用工厂模式创建帖子对象
+        String postType = (typeCombo.getSelectedIndex() == 0) ? "text" : "image";
+        model.Post newPost = PostFactoryMethod.createPost(postType);
+        
+        // 更新post对象的属性
         post.setTitle(title);
         post.setContent(content);
-        post.setPostType(typeCombo.getSelectedIndex() == 0 ? "text" : "image");
+        post.setPostType(postType);
         post.setAttachment(attachmentName);
 
-        // 通过controller更新帖子
-        controller.updatePost(post);
-        dispose();
+        // 通过命令模式更新帖子
+        boolean success = controller.editPost(post, title, content);
+        if (success) {
+            dispose();
+        } else {
+            // 如果更新失败，恢复原始内容
+            JOptionPane.showMessageDialog(this, "编辑失败");
+        }
     }
 
     private String getInnerHTML() {
@@ -310,6 +321,40 @@ public class EditPostFrame extends JFrame {
         } catch (Exception ex) {
             ex.printStackTrace();
             return "";
+        }
+    }
+
+    // 使用装饰器模式应用格式
+    private void applyBoldFormat() {
+        String selectedText = contentArea.getSelectedText();
+        if (selectedText != null) {
+            TextComponent text = new BasicText(selectedText);
+            TextComponent boldText = new BoldTextDecorator(text);
+            contentArea.replaceSelection(boldText.getContent());
+        } else {
+            insertHTML("<b>", "</b>");
+        }
+    }
+
+    private void applyItalicFormat() {
+        String selectedText = contentArea.getSelectedText();
+        if (selectedText != null) {
+            TextComponent text = new BasicText(selectedText);
+            TextComponent italicText = new ItalicTextDecorator(text);
+            contentArea.replaceSelection(italicText.getContent());
+        } else {
+            insertHTML("<i>", "</i>");
+        }
+    }
+
+    private void applyUnderlineFormat() {
+        String selectedText = contentArea.getSelectedText();
+        if (selectedText != null) {
+            TextComponent text = new BasicText(selectedText);
+            TextComponent underlineText = new UnderlineTextDecorator(text);
+            contentArea.replaceSelection(underlineText.getContent());
+        } else {
+            insertHTML("<u>", "</u>");
         }
     }
 }

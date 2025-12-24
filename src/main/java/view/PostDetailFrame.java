@@ -5,6 +5,10 @@ import controller.PostController;
 import model.Comment;
 import model.Post;
 import model.User;
+import pattern.composite.CommentComponent;
+import pattern.composite.CommentComposite;
+import pattern.composite.CommentLeaf;
+import pattern.observer.PostLikeSubject;
 import service.CommentService;
 import service.SectionService;
 import util.HtmlSanitizer;
@@ -35,12 +39,17 @@ public class PostDetailFrame extends JFrame {
     private JTextArea commentInputArea;
     private JButton submitCommentButton;
     private JScrollPane commentsScrollPane;
+    
+    // 观察者模式相关
+    private PostLikeSubject likeSubject;
 
     public PostDetailFrame(Post post, PostController controller) {
         this.post = post;
         this.controller = controller;
         this.sectionService = new SectionService();
         this.commentService = new CommentService();
+        this.likeSubject = new PostLikeSubject();
+        this.likeSubject.setLikes(post.getLikes());
         setTitle("帖子详情 - " + post.getTitle());
         setSize(1000, 900);
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
@@ -248,25 +257,77 @@ public class PostDetailFrame extends JFrame {
 
         List<Comment> comments = commentService.getCommentsByPostId(post.getId());
 
-        if (comments.isEmpty()) {
-            JLabel noCommentLabel = new JLabel("暂无评论，快来抢沙发吧！");
-            noCommentLabel.setFont(new Font("微软雅黑", Font.ITALIC, 14));
-            noCommentLabel.setForeground(Color.GRAY);
-            noCommentLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
-            commentsPanel.add(noCommentLabel);
-        } else {
-            for (Comment comment : comments) {
-                commentsPanel.add(createCommentItem(comment));
-                commentsPanel.add(Box.createRigidArea(new Dimension(0, 10)));
+        // 使用组合模式构建评论结构
+        CommentComposite rootComposite = new CommentComposite(new Comment());
+        rootComposite.getComment().setContent("根评论");
+        rootComposite.getComment().setNickname("root");
+
+        // 将评论按父子关系组织
+        for (Comment comment : comments) {
+            if (comment.getParentId() == 0) {
+                // 主评论
+                CommentLeaf leaf = new CommentLeaf(comment);
+                rootComposite.add(leaf);
+            } else {
+                // 回复评论，需要找到父评论并添加为子节点
+                CommentComposite parentComposite = findParentComment(rootComposite, comment.getParentId());
+                if (parentComposite != null) {
+                    CommentLeaf replyLeaf = new CommentLeaf(comment);
+                    parentComposite.add(replyLeaf);
+                } else {
+                    // 如果找不到父评论，则作为主评论添加
+                    CommentLeaf leaf = new CommentLeaf(comment);
+                    rootComposite.add(leaf);
+                }
             }
+        }
+
+        // 显示评论结构
+        for (int i = 0; i < rootComposite.getChildrenCount(); i++) {
+            CommentComponent child = rootComposite.getChild(i);
+            commentsPanel.add(createCommentItemWithComposite(child));
+            commentsPanel.add(Box.createRigidArea(new Dimension(0, 10)));
         }
 
         commentsPanel.revalidate();
         commentsPanel.repaint();
     }
 
-    // 创建单个评论项
-    private JPanel createCommentItem(Comment comment) {
+    // 递归查找父评论
+    private CommentComposite findParentComment(CommentComposite parent, int parentId) {
+        if (parent.getComment().getId() == parentId) {
+            return parent;
+        }
+        
+        for (int i = 0; i < parent.getChildrenCount(); i++) {
+            CommentComponent child = parent.getChild(i);
+            if (child instanceof CommentComposite && child.getComment().getId() == parentId) {
+                return (CommentComposite) child;
+            } else if (child instanceof CommentComposite) {
+                CommentComposite found = findParentComment((CommentComposite) child, parentId);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    // 扩展CommentComposite类以提供获取子节点数量的方法
+    private int getChildrenCount(CommentComposite composite) {
+        int count = 0;
+        for (int i = 0; i < 100; i++) { // 假设不会超过100个子节点
+            if (composite.getChild(i) != null) {
+                count++;
+            } else {
+                break;
+            }
+        }
+        return count;
+    }
+
+    // 创建单个评论项（使用组合模式）
+    private JPanel createCommentItemWithComposite(CommentComponent component) {
         JPanel commentPanel = new JPanel(new BorderLayout(10, 5));
         commentPanel.setBackground(new Color(250, 250, 250));
         commentPanel.setBorder(BorderFactory.createCompoundBorder(
@@ -279,11 +340,11 @@ public class PostDetailFrame extends JFrame {
         JPanel headerPanel = new JPanel(new BorderLayout());
         headerPanel.setBackground(new Color(250, 250, 250));
 
-        JLabel userLabel = new JLabel(comment.getNickname() + " (" + comment.getUsername() + ")");
+        JLabel userLabel = new JLabel(component.getComment().getNickname() + " (" + component.getComment().getUsername() + ")");
         userLabel.setFont(new Font("微软雅黑", Font.BOLD, 14));
         userLabel.setForeground(new Color(30, 144, 255));
 
-        JLabel timeLabel = new JLabel(comment.getCreateTime().toString().substring(0, 19).replace("T", " "));
+        JLabel timeLabel = new JLabel(component.getComment().getCreateTime().toString().substring(0, 19).replace("T", " "));
         timeLabel.setFont(new Font("微软雅黑", Font.PLAIN, 12));
         timeLabel.setForeground(Color.GRAY);
 
@@ -291,7 +352,7 @@ public class PostDetailFrame extends JFrame {
         headerPanel.add(timeLabel, BorderLayout.EAST);
 
         // 评论内容
-        JTextArea contentArea = new JTextArea(comment.getContent());
+        JTextArea contentArea = new JTextArea(component.getComment().getContent());
         contentArea.setLineWrap(true);
         contentArea.setWrapStyleWord(true);
         contentArea.setEditable(false);
@@ -306,7 +367,7 @@ public class PostDetailFrame extends JFrame {
         // 回复按钮
         JButton replyButton = new JButton("回复");
         replyButton.setFont(new Font("微软雅黑", Font.PLAIN, 12));
-        replyButton.addActionListener(e -> replyToComment(comment));
+        replyButton.addActionListener(e -> replyToComment(component.getComment()));
         actionPanel.add(replyButton);
 
         // 删除按钮（只有管理员、版主或评论者本人可以删除）
@@ -321,20 +382,39 @@ public class PostDetailFrame extends JFrame {
             canDeleteComment = true;
         } else if ("user".equals(currentUser.getRole())) {
             // 用户只能删除自己的评论
-            canDeleteComment = comment.getUserId() == currentUser.getId();
+            canDeleteComment = component.getComment().getUserId() == currentUser.getId();
         }
 
         if (canDeleteComment) {
             JButton deleteCommentButton = new JButton("删除");
             deleteCommentButton.setFont(new Font("微软雅黑", Font.PLAIN, 12));
             deleteCommentButton.setForeground(Color.RED);
-            deleteCommentButton.addActionListener(e -> deleteComment(comment));
+            deleteCommentButton.addActionListener(e -> deleteComment(component.getComment()));
             actionPanel.add(deleteCommentButton);
         }
 
         commentPanel.add(headerPanel, BorderLayout.NORTH);
         commentPanel.add(new JScrollPane(contentArea), BorderLayout.CENTER);
         commentPanel.add(actionPanel, BorderLayout.SOUTH);
+
+        // 如果是复合评论，递归添加子评论
+        if (component instanceof CommentComposite) {
+            CommentComposite composite = (CommentComposite) component;
+            JPanel repliesPanel = new JPanel();
+            repliesPanel.setLayout(new BoxLayout(repliesPanel, BoxLayout.Y_AXIS));
+            repliesPanel.setBackground(new Color(245, 245, 250));
+            repliesPanel.setBorder(BorderFactory.createEmptyBorder(5, 20, 5, 0));
+            
+            for (int i = 0; i < getChildrenCount(composite); i++) {
+                CommentComponent child = composite.getChild(i);
+                repliesPanel.add(createCommentItemWithComposite(child));
+                repliesPanel.add(Box.createRigidArea(new Dimension(0, 5)));
+            }
+            
+            JPanel wrapper = new JPanel(new BorderLayout());
+            wrapper.add(repliesPanel, BorderLayout.CENTER);
+            commentPanel.add(wrapper, BorderLayout.SOUTH);
+        }
 
         return commentPanel;
     }
@@ -451,6 +531,9 @@ public class PostDetailFrame extends JFrame {
                 post.setLikes(post.getLikes() + 1);
                 likesLabel.setText("点赞数: " + post.getLikes());
                 JOptionPane.showMessageDialog(this, "点赞成功！");
+                
+                // 使用观察者模式通知点赞数变化
+                likeSubject.incrementLikes();
             } else {
                 JOptionPane.showMessageDialog(this, "点赞失败");
             }

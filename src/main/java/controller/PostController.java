@@ -1,82 +1,47 @@
-// file name: PostController.java (完整修改版)
 package controller;
 
-import model.Comment;
 import model.Post;
 import model.Section;
 import model.User;
+import pattern.command.DeletePostCommand;
+import pattern.command.EditPostCommand;
+import pattern.command.PostInvoker;
 import pattern.decorator.BasicPost;
 import pattern.decorator.PostComponent;
 import pattern.decorator.TopPostDecorator;
-import pattern.observer.PostSubject;
+import pattern.observer.PostLikeSubject;
 import service.CommentService;
 import service.PostService;
 import service.SectionService;
+import service.UserService;
 import util.PermissionManager;
-import view.MainFrame;
-import view.NewPostFrame;
-import view.PostDetailFrame;
-import view.ProfileEditFrame;
 
 import javax.swing.*;
 import java.util.ArrayList;
 import java.util.List;
 
 public class PostController {
-    private final MainFrame mainFrame;
-    private final User currentUser;
-    private final PostService postService;
-    private final SectionService sectionService;
-    private final List<Post> currentPostList = new ArrayList<>();
-    private final PostSubject postSubject = new PostSubject();
-
+    private MainFrame mainFrame;
+    private PostService postService;
+    private SectionService sectionService;
+    private UserService userService;
     private CommentService commentService;
+    private User currentUser;
+    private List<Post> currentPostList;
+    private final PostLikeSubject postLikeSubject = new PostLikeSubject();
+    private PostInvoker postInvoker;
 
     public PostController(MainFrame mainFrame) {
         this.mainFrame = mainFrame;
-        this.currentUser = mainFrame.getCurrentUser();
         this.postService = new PostService();
         this.sectionService = new SectionService();
-        this.commentService = new CommentService(); // 添加这行
+        this.userService = new UserService();
+        this.commentService = new CommentService();
+        this.currentUser = mainFrame.getCurrentUser();
+        this.currentPostList = new ArrayList<>();
+        this.postInvoker = new PostInvoker();
     }
 
-    public boolean addComment(int postId, String content, int parentId) {
-        try {
-            Comment comment = new Comment();
-            comment.setPostId(postId);
-            comment.setContent(content);
-            comment.setParentId(parentId);
-
-            int result = commentService.addComment(comment, currentUser);
-            return result > 0;
-        } catch (SecurityException e) {
-            JOptionPane.showMessageDialog(mainFrame, e.getMessage());
-            return false;
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(mainFrame, "评论失败: " + e.getMessage());
-            e.printStackTrace();
-            return false;
-        }
-    }
-
-    // 获取评论
-    public List<Comment> getComments(int postId) {
-        return commentService.getCommentsByPostId(postId);
-    }
-
-    // 删除评论
-    public boolean deleteComment(int commentId) {
-        try {
-            return commentService.deleteComment(commentId, currentUser);
-        } catch (SecurityException e) {
-            JOptionPane.showMessageDialog(mainFrame, e.getMessage());
-            return false;
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(mainFrame, "删除评论失败: " + e.getMessage());
-            e.printStackTrace();
-            return false;
-        }
-    }
     public void initSections() {
         // 所有用户都可以看到所有版块
         List<Section> sections = sectionService.getAllSections();
@@ -173,31 +138,62 @@ public class PostController {
     }
 
     // 发布新帖子
-    public boolean createPost(String title, String content, String postType,
-                              int sectionId, String attachmentName) {
+    public boolean createPost(String title, String content, String postType, int sectionId, String attachment) {
         try {
+            // 检查发帖权限
+            if (!PermissionManager.canCreatePost(currentUser)) {
+                throw new SecurityException("您没有发帖权限，请先登录");
+            }
+
             Post post = new Post();
             post.setTitle(title);
             post.setContent(content);
             post.setPostType(postType);
             post.setUserId(currentUser.getId());
             post.setSectionId(sectionId);
-            post.setAttachment(attachmentName);
+            post.setAttachment(attachment);
 
             int postId = postService.createPost(post, currentUser);
             if (postId > 0) {
-                JOptionPane.showMessageDialog(mainFrame, "发帖成功！");
-                loadPosts();
+                JOptionPane.showMessageDialog(mainFrame, "帖子发布成功！");
+                loadPosts(); // 刷新列表
                 return true;
             } else {
-                JOptionPane.showMessageDialog(mainFrame, "发帖失败");
+                JOptionPane.showMessageDialog(mainFrame, "帖子发布失败");
                 return false;
             }
         } catch (SecurityException e) {
             JOptionPane.showMessageDialog(mainFrame, e.getMessage());
             return false;
         } catch (Exception e) {
-            JOptionPane.showMessageDialog(mainFrame, "发帖失败: " + e.getMessage());
+            JOptionPane.showMessageDialog(mainFrame, "发布帖子失败: " + e.getMessage());
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    // 使用工厂模式创建帖子
+    public boolean createPostWithFactory(String title, String content, String postType, int sectionId, String attachment) {
+        try {
+            // 检查发帖权限
+            if (!PermissionManager.canCreatePost(currentUser)) {
+                throw new SecurityException("您没有发帖权限，请先登录");
+            }
+
+            int postId = postService.createPostWithFactory(title, content, postType, currentUser.getId(), sectionId, attachment, currentUser);
+            if (postId > 0) {
+                JOptionPane.showMessageDialog(mainFrame, "帖子发布成功！");
+                loadPosts(); // 刷新列表
+                return true;
+            } else {
+                JOptionPane.showMessageDialog(mainFrame, "帖子发布失败");
+                return false;
+            }
+        } catch (SecurityException e) {
+            JOptionPane.showMessageDialog(mainFrame, e.getMessage());
+            return false;
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(mainFrame, "发布帖子失败: " + e.getMessage());
             e.printStackTrace();
             return false;
         }
@@ -208,54 +204,51 @@ public class PostController {
         try {
             boolean success = postService.updatePost(post, currentUser);
             if (success) {
-                JOptionPane.showMessageDialog(mainFrame, "修改成功！");
-                loadPosts();
+                JOptionPane.showMessageDialog(mainFrame, "帖子更新成功！");
+                loadPosts(); // 刷新列表
             } else {
-                JOptionPane.showMessageDialog(mainFrame, "修改失败：未找到对应的帖子");
+                JOptionPane.showMessageDialog(mainFrame, "帖子更新失败");
             }
             return success;
         } catch (SecurityException e) {
             JOptionPane.showMessageDialog(mainFrame, e.getMessage());
             return false;
         } catch (Exception e) {
-            JOptionPane.showMessageDialog(mainFrame, "修改失败: " + e.getMessage());
+            JOptionPane.showMessageDialog(mainFrame, "更新帖子失败: " + e.getMessage());
             e.printStackTrace();
             return false;
         }
     }
 
-    // 点赞帖子
-    public boolean likePost(int postId) {
-        try {
-            boolean success = postService.likePost(postId, currentUser);
-            if (success) {
-                JOptionPane.showMessageDialog(mainFrame, "点赞成功！");
-                loadPosts();
-            } else {
-                JOptionPane.showMessageDialog(mainFrame, "点赞失败");
-            }
-            return success;
-        } catch (SecurityException e) {
-            JOptionPane.showMessageDialog(mainFrame, e.getMessage());
-            return false;
-        } catch (Exception e) {
-            JOptionPane.showMessageDialog(mainFrame, "点赞失败: " + e.getMessage());
-            e.printStackTrace();
-            return false;
-        }
-    }
-
-    // 删除帖子
+    // 使用命令模式删除帖子
     public boolean deletePost(int postId) {
         try {
-            boolean success = postService.deletePost(postId, currentUser);
+            Post post = postService.getPostById(postId, currentUser);
+            if (post == null) {
+                JOptionPane.showMessageDialog(mainFrame, "帖子不存在");
+                return false;
+            }
+
+            // 检查删除权限
+            if (!PermissionManager.canDeletePost(currentUser, post.getUserId(), post.getSectionId())) {
+                JOptionPane.showMessageDialog(mainFrame, "您没有删除该帖子的权限");
+                return false;
+            }
+
+            // 创建删除命令
+            DeletePostCommand deleteCommand = new DeletePostCommand(post, postService);
+            
+            // 执行命令
+            boolean success = postInvoker.executeCommand(deleteCommand);
+            
             if (success) {
                 JOptionPane.showMessageDialog(mainFrame, "删除成功");
-                loadPosts();
+                loadPosts(); // 刷新列表
+                return true;
             } else {
                 JOptionPane.showMessageDialog(mainFrame, "删除失败");
+                return false;
             }
-            return success;
         } catch (SecurityException e) {
             JOptionPane.showMessageDialog(mainFrame, e.getMessage());
             return false;
@@ -263,6 +256,50 @@ public class PostController {
             JOptionPane.showMessageDialog(mainFrame, "删除失败: " + e.getMessage());
             e.printStackTrace();
             return false;
+        }
+    }
+
+    // 使用命令模式编辑帖子
+    public boolean editPost(Post post, String newTitle, String newContent) {
+        try {
+            // 检查编辑权限
+            if (!PermissionManager.canEditPost(currentUser, post.getUserId(), post.getSectionId())) {
+                JOptionPane.showMessageDialog(mainFrame, "您没有编辑该帖子的权限");
+                return false;
+            }
+
+            // 创建编辑命令
+            EditPostCommand editCommand = new EditPostCommand(post, newTitle, newContent, postService);
+            
+            // 执行命令
+            boolean success = postInvoker.executeCommand(editCommand);
+            
+            if (success) {
+                JOptionPane.showMessageDialog(mainFrame, "编辑成功");
+                loadPosts(); // 刷新列表
+                return true;
+            } else {
+                JOptionPane.showMessageDialog(mainFrame, "编辑失败");
+                return false;
+            }
+        } catch (SecurityException e) {
+            JOptionPane.showMessageDialog(mainFrame, e.getMessage());
+            return false;
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(mainFrame, "编辑失败: " + e.getMessage());
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    // 撤销上一个命令
+    public void undoLastCommand() {
+        boolean success = postInvoker.undoLastCommand();
+        if (success) {
+            JOptionPane.showMessageDialog(mainFrame, "已撤销上一个操作");
+            loadPosts(); // 刷新列表
+        } else {
+            JOptionPane.showMessageDialog(mainFrame, "无法撤销操作");
         }
     }
 
@@ -286,6 +323,41 @@ public class PostController {
             e.printStackTrace();
             return false;
         }
+    }
+
+    // 点赞帖子
+    public boolean likePost(int postId) {
+        try {
+            boolean success = postService.likePost(postId, currentUser);
+            if (success) {
+                JOptionPane.showMessageDialog(mainFrame, "点赞成功！");
+                loadPosts(); // 刷新列表
+                
+                // 使用观察者模式通知点赞事件
+                postLikeSubject.incrementLikes();
+                
+                return true;
+            } else {
+                JOptionPane.showMessageDialog(mainFrame, "点赞失败");
+                return false;
+            }
+        } catch (SecurityException e) {
+            JOptionPane.showMessageDialog(mainFrame, e.getMessage());
+            return false;
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(mainFrame, "点赞失败: " + e.getMessage());
+            e.printStackTrace();
+            return false;
+        }
+    }
+
+    private String getPostTitleById(int postId) {
+        for (Post post : currentPostList) {
+            if (post.getId() == postId) {
+                return post.getTitle();
+            }
+        }
+        return "未知帖子";
     }
 
     // 权限检查方法
@@ -328,5 +400,9 @@ public class PostController {
 
     public boolean canManageSection(int sectionId) {
         return PermissionManager.canManageSection(currentUser, sectionId);
+    }
+    
+    public PostInvoker getPostInvoker() {
+        return postInvoker;
     }
 }

@@ -6,6 +6,7 @@ import dao.SectionDAO;
 import dao.UserDAO;
 import model.Post;
 import model.User;
+import pattern.factory.PostFactoryMethod;
 import pattern.strategy.HotSortStrategy;
 import pattern.strategy.SortStrategy;
 import pattern.strategy.TimeSortStrategy;
@@ -33,6 +34,24 @@ public class PostService {
         }
 
         // 所有登录用户都可以在任意版块发帖，不需要额外检查
+        return postDAO.createPost(post);
+    }
+
+    // 使用工厂模式创建帖子
+    public int createPostWithFactory(String title, String content, String postType, int userId, int sectionId, String attachment, User user) {
+        // 检查发帖权限
+        if (!PermissionManager.canCreatePost(user)) {
+            throw new SecurityException("您没有发帖权限，请先登录");
+        }
+
+        // 使用工厂模式创建帖子
+        Post post = PostFactoryMethod.createPost(postType);
+        post.setTitle(title);
+        post.setContent(content);
+        post.setUserId(userId);
+        post.setSectionId(sectionId);
+        post.setAttachment(attachment);
+
         return postDAO.createPost(post);
     }
 
@@ -98,6 +117,11 @@ public class PostService {
         return postDAO.updatePost(post);
     }
 
+    // 直接更新帖子 - 用于命令模式，绕过权限检查（调用方需要自己处理权限）
+    public boolean updatePostDirectly(Post post) {
+        return postDAO.updatePost(post);
+    }
+
     // 删除帖子 - 只有版主和管理员可以删除
     public boolean deletePost(int postId, User user) {
         Post post = postDAO.getPostById(postId);
@@ -108,6 +132,11 @@ public class PostService {
             throw new SecurityException("您没有删除该帖子的权限");
         }
 
+        return postDAO.deletePost(postId);
+    }
+
+    // 直接删除帖子 - 用于命令模式，绕过权限检查（调用方需要自己处理权限）
+    public boolean deletePostDirectly(int postId) {
         return postDAO.deletePost(postId);
     }
 

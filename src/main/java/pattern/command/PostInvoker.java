@@ -5,15 +5,23 @@ import java.util.Stack;
 public class PostInvoker {
     private Stack<Command> commandStack = new Stack<>();
 
-    public void executeCommand(Command command) {
-        command.execute();
-        commandStack.push(command);
+    public boolean executeCommand(Command command) {
+        boolean result = command.execute();
+        if (result) {
+            commandStack.push(command);
+        }
+        return result;
     }
 
-    public void undoLastCommand() {
+    public boolean undoLastCommand() {
         if (!commandStack.isEmpty()) {
             Command command = commandStack.pop();
-            command.undo();
+            return command.undo();
         }
+        return false;
+    }
+    
+    public boolean hasCommands() {
+        return !commandStack.isEmpty();
     }
 }
