@@ -55,10 +55,6 @@ public class PostDetailFrame extends JFrame {
         setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
         setLocationRelativeTo(null);
 
-        JPanel mainPanel = new JPanel(new BorderLayout(10, 10));
-        mainPanel.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
-        mainPanel.setBackground(new Color(245, 245, 245));
-
         // 检查查看权限
         if (!PermissionManager.canViewPost(controller.getCurrentUser())) {
             JOptionPane.showMessageDialog(this, "您没有查看帖子的权限");
@@ -66,21 +62,35 @@ public class PostDetailFrame extends JFrame {
             return;
         }
 
-        // 创建顶部面板（帖子内容）
-        JPanel topPanel = createPostContentPanel();
-        mainPanel.add(topPanel, BorderLayout.NORTH);
+        // 创建主面板，使用左右分割
+        JSplitPane splitPane = new JSplitPane(JSplitPane.HORIZONTAL_SPLIT);
+        splitPane.setDividerLocation(600); // 左侧宽度600像素
+        splitPane.setBackground(new Color(245, 245, 245));
+        splitPane.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
 
-        // 创建中部面板（评论列表）
+        // 左侧面板：帖子内容和图片
+        JPanel leftPanel = createPostContentPanel();
+        leftPanel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 5)); // 左侧边距，右侧留空作为分割线
+
+        // 右侧面板：评论列表和评论输入
+        JPanel rightPanel = new JPanel(new BorderLayout(10, 10));
+        rightPanel.setBackground(new Color(245, 245, 245));
+        rightPanel.setBorder(BorderFactory.createEmptyBorder(10, 5, 10, 10)); // 左侧留空作为分割线，右侧边距
+
+        // 右侧顶部：评论列表
         commentsPanel = createCommentsPanel();
         commentsScrollPane = new JScrollPane(commentsPanel);
-        commentsScrollPane.setPreferredSize(new Dimension(950, 400));
-        mainPanel.add(commentsScrollPane, BorderLayout.CENTER);
+        commentsScrollPane.setPreferredSize(new Dimension(350, 500));
+        rightPanel.add(commentsScrollPane, BorderLayout.CENTER);
 
-        // 创建底部面板（发表评论）
+        // 右侧底部：评论输入框
         JPanel bottomPanel = createCommentInputPanel();
-        mainPanel.add(bottomPanel, BorderLayout.SOUTH);
+        rightPanel.add(bottomPanel, BorderLayout.SOUTH);
 
-        add(mainPanel);
+        splitPane.setLeftComponent(leftPanel);
+        splitPane.setRightComponent(rightPanel);
+
+        add(splitPane);
 
         // 加载评论
         loadComments();
@@ -103,8 +113,8 @@ public class PostDetailFrame extends JFrame {
             String imagePath = "src/main/resources/upload/" + post.getAttachment();
             ImageIcon originalIcon = new ImageIcon(imagePath);
             if (originalIcon.getIconWidth() > 0) {
-                int maxWidth = 600; // 减小最大宽度
-                int maxHeight = 300; // 减小最大高度
+                int maxWidth = 550; // 减小最大宽度以适应左侧面板
+                int maxHeight = 250; // 减小最大高度
                 Image image = originalIcon.getImage();
                 int width = image.getWidth(null);
                 int height = image.getHeight(null);
@@ -140,7 +150,7 @@ public class PostDetailFrame extends JFrame {
         StyleSheet styleSheet = ((HTMLEditorKit) contentPane.getEditorKit()).getStyleSheet();
         styleSheet.addRule("body { font-family: 微软雅黑; font-size: 16pt; }");
         JScrollPane contentScroll = new JScrollPane(contentPane);
-        contentScroll.setPreferredSize(new Dimension(950, 150));
+        contentScroll.setPreferredSize(new Dimension(550, 150));
         contentContainer.add(contentScroll);
         contentContainer.add(Box.createRigidArea(new Dimension(0, 10))); // 添加间距
 
