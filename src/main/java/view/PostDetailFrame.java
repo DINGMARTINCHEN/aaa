@@ -1,0 +1,499 @@
+// PostDetailFrame.java - 添加评论功能
+package view;
+
+import controller.PostController;
+import model.Comment;
+import model.Post;
+import model.User;
+import service.CommentService;
+import service.SectionService;
+import util.HtmlSanitizer;
+import util.PermissionManager;
+
+import javax.swing.*;
+import javax.swing.text.html.HTMLEditorKit;
+import javax.swing.text.html.StyleSheet;
+import java.awt.*;
+import java.util.List;
+
+public class PostDetailFrame extends JFrame {
+    private final Post post;
+    private final PostController controller;
+    private final SectionService sectionService;
+    private final CommentService commentService;
+    private JEditorPane contentPane;
+    private JLabel likesLabel;
+    private JLabel commentCountLabel;
+    private JButton likeButton;
+    private JButton topButton;
+    private JButton deleteButton;
+    private JButton editButton;
+    private JButton commentButton;
+
+    // 评论相关组件
+    private JPanel commentsPanel;
+    private JTextArea commentInputArea;
+    private JButton submitCommentButton;
+    private JScrollPane commentsScrollPane;
+
+    public PostDetailFrame(Post post, PostController controller) {
+        this.post = post;
+        this.controller = controller;
+        this.sectionService = new SectionService();
+        this.commentService = new CommentService();
+        setTitle("帖子详情 - " + post.getTitle());
+        setSize(1000, 900);
+        setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+        setLocationRelativeTo(null);
+
+        JPanel mainPanel = new JPanel(new BorderLayout(10, 10));
+        mainPanel.setBorder(BorderFactory.createEmptyBorder(20, 20, 20, 20));
+        mainPanel.setBackground(new Color(245, 245, 245));
+
+        // 检查查看权限
+        if (!PermissionManager.canViewPost(controller.getCurrentUser())) {
+            JOptionPane.showMessageDialog(this, "您没有查看帖子的权限");
+            dispose();
+            return;
+        }
+
+        // 创建顶部面板（帖子内容）
+        JPanel topPanel = createPostContentPanel();
+        mainPanel.add(topPanel, BorderLayout.NORTH);
+
+        // 创建中部面板（评论列表）
+        commentsPanel = createCommentsPanel();
+        commentsScrollPane = new JScrollPane(commentsPanel);
+        commentsScrollPane.setPreferredSize(new Dimension(950, 400));
+        mainPanel.add(commentsScrollPane, BorderLayout.CENTER);
+
+        // 创建底部面板（发表评论）
+        JPanel bottomPanel = createCommentInputPanel();
+        mainPanel.add(bottomPanel, BorderLayout.SOUTH);
+
+        add(mainPanel);
+
+        // 加载评论
+        loadComments();
+
+        setVisible(true);
+    }
+
+    // 创建帖子内容面板
+    private JPanel createPostContentPanel() {
+        JPanel postPanel = new JPanel(new BorderLayout(10, 10));
+        postPanel.setBackground(new Color(245, 245, 245));
+
+        // 附件图片显示
+        if (post.getAttachment() != null && !post.getAttachment().trim().isEmpty()) {
+            String imagePath = "src/main/resources/upload/" + post.getAttachment();
+            ImageIcon originalIcon = new ImageIcon(imagePath);
+            if (originalIcon.getIconWidth() > 0) {
+                int maxWidth = 800;
+                int maxHeight = 400;
+                Image image = originalIcon.getImage();
+                int width = image.getWidth(null);
+                int height = image.getHeight(null);
+                if (width > maxWidth || height > maxHeight) {
+                    double ratio = Math.min((double) maxWidth / width, (double) maxHeight / height);
+                    width = (int) (width * ratio);
+                    height = (int) (height * ratio);
+                }
+                Image scaled = image.getScaledInstance(width, height, Image.SCALE_SMOOTH);
+                JLabel imageLabel = new JLabel(new ImageIcon(scaled));
+                imageLabel.setHorizontalAlignment(SwingConstants.CENTER);
+                postPanel.add(new JScrollPane(imageLabel), BorderLayout.NORTH);
+            }
+        }
+
+        // 富文本内容显示
+        contentPane = new JEditorPane();
+        contentPane.setContentType("text/html");
+
+        String safeHtml = HtmlSanitizer.sanitize(post.getContent());
+        safeHtml = safeHtml.replace("&lt;", "<").replace("&gt;", ">");
+        contentPane.setText("<html><body>" + safeHtml + "</body></html>");
+        contentPane.setEditable(false);
+        contentPane.setFont(new Font("微软雅黑", Font.PLAIN, 16));
+        StyleSheet styleSheet = ((HTMLEditorKit) contentPane.getEditorKit()).getStyleSheet();
+        styleSheet.addRule("body { font-family: 微软雅黑; font-size: 16pt; }");
+        JScrollPane contentScroll = new JScrollPane(contentPane);
+        contentScroll.setPreferredSize(new Dimension(950, 200));
+        postPanel.add(contentScroll, BorderLayout.CENTER);
+
+        // 信息面板
+        JPanel infoPanel = new JPanel(new GridLayout(2, 4, 10, 5));
+        infoPanel.setBackground(new Color(173, 216, 230));
+
+        likesLabel = new JLabel("点赞数: " + post.getLikes());
+        likesLabel.setForeground(Color.BLACK);
+        infoPanel.add(likesLabel);
+
+        commentCountLabel = new JLabel("评论数: " + commentService.getCommentCount(post.getId()));
+        commentCountLabel.setForeground(Color.BLACK);
+        infoPanel.add(commentCountLabel);
+
+        infoPanel.add(new JLabel("作者: " + post.getUsername()));
+        infoPanel.add(new JLabel("时间: " + post.getCreateTime().toString().substring(0, 19).replace("T", " ")));
+
+        // 第二行：操作按钮
+        JPanel buttonRow = new JPanel(new FlowLayout(FlowLayout.CENTER, 10, 5));
+        buttonRow.setBackground(new Color(173, 216, 230));
+
+        // 点赞按钮 - 所有用户都可以点赞
+        likeButton = new JButton("点赞");
+        likeButton.setBackground(new Color(30, 144, 255));
+        likeButton.setForeground(new Color(30, 144, 255));
+        likeButton.addActionListener(e -> likePost());
+        buttonRow.add(likeButton);
+
+        // 编辑按钮 - 根据权限显示
+        editButton = new JButton("编辑");
+        editButton.setBackground(new Color(0, 128, 0));
+        editButton.setForeground(new Color(0, 128, 0));
+        editButton.addActionListener(e -> editPost());
+        if (PermissionManager.canEditPost(
+                controller.getCurrentUser(),
+                post.getUserId(),
+                post.getSectionId())) {
+            buttonRow.add(editButton);
+        }
+
+        // 删除按钮 - 根据权限显示
+        deleteButton = new JButton("删除");
+        deleteButton.setBackground(new Color(255, 69, 0));
+        deleteButton.setForeground(new Color(255, 69, 0));
+        deleteButton.addActionListener(e -> deletePost());
+        if (PermissionManager.canDeletePost(
+                controller.getCurrentUser(),
+                post.getUserId(),
+                post.getSectionId())) {
+            buttonRow.add(deleteButton);
+        }
+
+        // 置顶按钮 - 根据权限显示
+        topButton = new JButton(post.isTop() ? "取消置顶" : "置顶");
+        topButton.setBackground(new Color(255, 165, 0));
+        topButton.setForeground(new Color(255, 165, 0));
+        topButton.addActionListener(e -> toggleTop());
+        if (PermissionManager.canTopPost(controller.getCurrentUser(), post.getSectionId())) {
+            buttonRow.add(topButton);
+        }
+
+        infoPanel.add(buttonRow);
+        postPanel.add(infoPanel, BorderLayout.SOUTH);
+
+        return postPanel;
+    }
+
+    // 创建评论列表面板
+    private JPanel createCommentsPanel() {
+        JPanel panel = new JPanel();
+        panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
+        panel.setBackground(Color.WHITE);
+        panel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+
+        // 评论标题
+        JLabel titleLabel = new JLabel("评论列表");
+        titleLabel.setFont(new Font("微软雅黑", Font.BOLD, 18));
+        titleLabel.setForeground(new Color(51, 51, 51));
+        panel.add(titleLabel);
+        panel.add(Box.createRigidArea(new Dimension(0, 10)));
+
+        return panel;
+    }
+
+    // 创建评论输入面板
+    private JPanel createCommentInputPanel() {
+        JPanel panel = new JPanel(new BorderLayout(10, 10));
+        panel.setBackground(new Color(240, 240, 240));
+        panel.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+
+        JLabel inputLabel = new JLabel("发表评论:");
+        inputLabel.setFont(new Font("微软雅黑", Font.BOLD, 14));
+        panel.add(inputLabel, BorderLayout.NORTH);
+
+        commentInputArea = new JTextArea(4, 50);
+        commentInputArea.setLineWrap(true);
+        commentInputArea.setWrapStyleWord(true);
+        commentInputArea.setFont(new Font("微软雅黑", Font.PLAIN, 14));
+        commentInputArea.setBorder(BorderFactory.createLineBorder(new Color(200, 200, 200)));
+
+        JScrollPane inputScroll = new JScrollPane(commentInputArea);
+        panel.add(inputScroll, BorderLayout.CENTER);
+
+        JPanel buttonPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        submitCommentButton = new JButton("提交评论");
+        submitCommentButton.setBackground(new Color(30, 144, 255));
+        submitCommentButton.setForeground(new Color(30, 144, 255));
+        submitCommentButton.setFont(new Font("微软雅黑", Font.BOLD, 14));
+        submitCommentButton.addActionListener(e -> submitComment());
+        buttonPanel.add(submitCommentButton);
+
+        panel.add(buttonPanel, BorderLayout.SOUTH);
+
+        return panel;
+    }
+
+    // 加载评论
+    private void loadComments() {
+        commentsPanel.removeAll();
+
+        // 评论标题
+        JLabel titleLabel = new JLabel("评论列表 (" + commentService.getCommentCount(post.getId()) + ")");
+        titleLabel.setFont(new Font("微软雅黑", Font.BOLD, 18));
+        titleLabel.setForeground(new Color(51, 51, 51));
+        commentsPanel.add(titleLabel);
+        commentsPanel.add(Box.createRigidArea(new Dimension(0, 10)));
+
+        List<Comment> comments = commentService.getCommentsByPostId(post.getId());
+
+        if (comments.isEmpty()) {
+            JLabel noCommentLabel = new JLabel("暂无评论，快来抢沙发吧！");
+            noCommentLabel.setFont(new Font("微软雅黑", Font.ITALIC, 14));
+            noCommentLabel.setForeground(Color.GRAY);
+            noCommentLabel.setAlignmentX(Component.LEFT_ALIGNMENT);
+            commentsPanel.add(noCommentLabel);
+        } else {
+            for (Comment comment : comments) {
+                commentsPanel.add(createCommentItem(comment));
+                commentsPanel.add(Box.createRigidArea(new Dimension(0, 10)));
+            }
+        }
+
+        commentsPanel.revalidate();
+        commentsPanel.repaint();
+    }
+
+    // 创建单个评论项
+    private JPanel createCommentItem(Comment comment) {
+        JPanel commentPanel = new JPanel(new BorderLayout(10, 5));
+        commentPanel.setBackground(new Color(250, 250, 250));
+        commentPanel.setBorder(BorderFactory.createCompoundBorder(
+                BorderFactory.createLineBorder(new Color(220, 220, 220)),
+                BorderFactory.createEmptyBorder(10, 10, 10, 10)
+        ));
+        commentPanel.setMaximumSize(new Dimension(900, 200));
+
+        // 评论头部：用户信息和时间
+        JPanel headerPanel = new JPanel(new BorderLayout());
+        headerPanel.setBackground(new Color(250, 250, 250));
+
+        JLabel userLabel = new JLabel(comment.getNickname() + " (" + comment.getUsername() + ")");
+        userLabel.setFont(new Font("微软雅黑", Font.BOLD, 14));
+        userLabel.setForeground(new Color(30, 144, 255));
+
+        JLabel timeLabel = new JLabel(comment.getCreateTime().toString().substring(0, 19).replace("T", " "));
+        timeLabel.setFont(new Font("微软雅黑", Font.PLAIN, 12));
+        timeLabel.setForeground(Color.GRAY);
+
+        headerPanel.add(userLabel, BorderLayout.WEST);
+        headerPanel.add(timeLabel, BorderLayout.EAST);
+
+        // 评论内容
+        JTextArea contentArea = new JTextArea(comment.getContent());
+        contentArea.setLineWrap(true);
+        contentArea.setWrapStyleWord(true);
+        contentArea.setEditable(false);
+        contentArea.setFont(new Font("微软雅黑", Font.PLAIN, 14));
+        contentArea.setBackground(new Color(250, 250, 250));
+        contentArea.setBorder(null);
+
+        // 操作按钮
+        JPanel actionPanel = new JPanel(new FlowLayout(FlowLayout.RIGHT));
+        actionPanel.setBackground(new Color(250, 250, 250));
+
+        // 回复按钮
+        JButton replyButton = new JButton("回复");
+        replyButton.setFont(new Font("微软雅黑", Font.PLAIN, 12));
+        replyButton.addActionListener(e -> replyToComment(comment));
+        actionPanel.add(replyButton);
+
+        // 删除按钮（只有管理员、版主或评论者本人可以删除）
+        User currentUser = controller.getCurrentUser();
+        boolean canDeleteComment = false;
+
+        if ("admin".equals(currentUser.getRole())) {
+            canDeleteComment = true;
+        } else if ("moderator".equals(currentUser.getRole())) {
+            // 版主可以删除自己板块内的评论
+            // 这里简化处理，版主可以删除所有评论
+            canDeleteComment = true;
+        } else if ("user".equals(currentUser.getRole())) {
+            // 用户只能删除自己的评论
+            canDeleteComment = comment.getUserId() == currentUser.getId();
+        }
+
+        if (canDeleteComment) {
+            JButton deleteCommentButton = new JButton("删除");
+            deleteCommentButton.setFont(new Font("微软雅黑", Font.PLAIN, 12));
+            deleteCommentButton.setForeground(Color.RED);
+            deleteCommentButton.addActionListener(e -> deleteComment(comment));
+            actionPanel.add(deleteCommentButton);
+        }
+
+        commentPanel.add(headerPanel, BorderLayout.NORTH);
+        commentPanel.add(new JScrollPane(contentArea), BorderLayout.CENTER);
+        commentPanel.add(actionPanel, BorderLayout.SOUTH);
+
+        return commentPanel;
+    }
+
+    // 提交评论
+    private void submitComment() {
+        String content = commentInputArea.getText().trim();
+
+        if (content.isEmpty()) {
+            JOptionPane.showMessageDialog(this, "评论内容不能为空");
+            return;
+        }
+
+        if (content.length() > 1000) {
+            JOptionPane.showMessageDialog(this, "评论内容不能超过1000字");
+            return;
+        }
+
+        try {
+            Comment comment = new Comment();
+            comment.setPostId(post.getId());
+            comment.setContent(content);
+            comment.setParentId(0); // 主评论
+
+            int result = commentService.addComment(comment, controller.getCurrentUser());
+
+            if (result > 0) {
+                JOptionPane.showMessageDialog(this, "评论发表成功！");
+                commentInputArea.setText("");
+                loadComments();
+                updateCommentCount();
+            } else {
+                JOptionPane.showMessageDialog(this, "评论发表失败");
+            }
+        } catch (SecurityException e) {
+            JOptionPane.showMessageDialog(this, e.getMessage());
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, "评论发表失败: " + e.getMessage());
+            e.printStackTrace();
+        }
+    }
+
+    // 回复评论
+    private void replyToComment(Comment parentComment) {
+        String replyContent = JOptionPane.showInputDialog(this,
+                "回复 @" + parentComment.getNickname() + ":",
+                "回复评论",
+                JOptionPane.PLAIN_MESSAGE);
+
+        if (replyContent != null && !replyContent.trim().isEmpty()) {
+            if (replyContent.length() > 500) {
+                JOptionPane.showMessageDialog(this, "回复内容不能超过500字");
+                return;
+            }
+
+            try {
+                Comment reply = new Comment();
+                reply.setPostId(post.getId());
+                reply.setContent("回复 @" + parentComment.getNickname() + ": " + replyContent);
+                reply.setParentId(parentComment.getId());
+
+                int result = commentService.addComment(reply, controller.getCurrentUser());
+
+                if (result > 0) {
+                    JOptionPane.showMessageDialog(this, "回复成功！");
+                    loadComments();
+                    updateCommentCount();
+                } else {
+                    JOptionPane.showMessageDialog(this, "回复失败");
+                }
+            } catch (SecurityException e) {
+                JOptionPane.showMessageDialog(this, e.getMessage());
+            } catch (Exception e) {
+                JOptionPane.showMessageDialog(this, "回复失败: " + e.getMessage());
+            }
+        }
+    }
+
+    // 删除评论
+    private void deleteComment(Comment comment) {
+        int confirm = JOptionPane.showConfirmDialog(this,
+                "确定要删除这条评论吗？",
+                "删除确认",
+                JOptionPane.YES_NO_OPTION);
+
+        if (confirm == JOptionPane.YES_OPTION) {
+            try {
+                boolean success = commentService.deleteComment(comment.getId(), controller.getCurrentUser());
+                if (success) {
+                    JOptionPane.showMessageDialog(this, "评论删除成功");
+                    loadComments();
+                    updateCommentCount();
+                } else {
+                    JOptionPane.showMessageDialog(this, "评论删除失败");
+                }
+            } catch (SecurityException e) {
+                JOptionPane.showMessageDialog(this, e.getMessage());
+            } catch (Exception e) {
+                JOptionPane.showMessageDialog(this, "评论删除失败: " + e.getMessage());
+            }
+        }
+    }
+
+    // 更新评论数显示
+    private void updateCommentCount() {
+        int count = commentService.getCommentCount(post.getId());
+        commentCountLabel.setText("评论数: " + count);
+    }
+
+    private void likePost() {
+        try {
+            boolean success = controller.likePost(post.getId());
+            if (success) {
+                post.setLikes(post.getLikes() + 1);
+                likesLabel.setText("点赞数: " + post.getLikes());
+                JOptionPane.showMessageDialog(this, "点赞成功！");
+            } else {
+                JOptionPane.showMessageDialog(this, "点赞失败");
+            }
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, "点赞失败: " + e.getMessage());
+        }
+    }
+
+    private void toggleTop() {
+        try {
+            boolean newTop = !post.isTop();
+            boolean success = controller.toggleTopStatus(post.getId(), newTop);
+            if (success) {
+                post.setTop(newTop);
+                topButton.setText(newTop ? "取消置顶" : "置顶");
+                JOptionPane.showMessageDialog(this, newTop ? "置顶成功" : "取消置顶成功");
+            } else {
+                JOptionPane.showMessageDialog(this, "操作失败");
+            }
+        } catch (Exception e) {
+            JOptionPane.showMessageDialog(this, "操作失败: " + e.getMessage());
+        }
+    }
+
+    private void deletePost() {
+        int confirm = JOptionPane.showConfirmDialog(this, "确认删除此帖？", "删除确认", JOptionPane.YES_NO_OPTION);
+        if (confirm == JOptionPane.YES_OPTION) {
+            try {
+                boolean success = controller.deletePost(post.getId());
+                if (success) {
+                    JOptionPane.showMessageDialog(this, "删除成功");
+                    dispose();
+                } else {
+                    JOptionPane.showMessageDialog(this, "删除失败");
+                }
+            } catch (Exception e) {
+                JOptionPane.showMessageDialog(this, "删除失败: " + e.getMessage());
+            }
+        }
+    }
+
+    private void editPost() {
+        new EditPostFrame(post, controller);
+        dispose();
+    }
+}
