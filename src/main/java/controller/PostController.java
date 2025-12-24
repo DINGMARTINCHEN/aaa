@@ -15,6 +15,10 @@ import service.PostService;
 import service.SectionService;
 import service.UserService;
 import util.PermissionManager;
+import view.MainFrame;
+import view.NewPostFrame;
+import view.PostDetailFrame;
+import view.ProfileEditFrame;
 
 import javax.swing.*;
 import java.util.ArrayList;

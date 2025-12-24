@@ -4,6 +4,7 @@ package view;
 import controller.PostController;
 import model.Post;
 import pattern.decorator.*;
+import pattern.decorator.TextComponent;
 import pattern.factory.PostFactoryMethod;
 import util.HtmlSanitizer;
 
