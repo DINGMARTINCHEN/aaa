@@ -93,13 +93,18 @@ public class PostDetailFrame extends JFrame {
         JPanel postPanel = new JPanel(new BorderLayout(10, 10));
         postPanel.setBackground(new Color(245, 245, 245));
 
+        // 主内容面板，使用BoxLayout垂直排列
+        JPanel contentContainer = new JPanel();
+        contentContainer.setLayout(new BoxLayout(contentContainer, BoxLayout.Y_AXIS));
+        contentContainer.setBackground(new Color(245, 245, 245));
+
         // 附件图片显示
         if (post.getAttachment() != null && !post.getAttachment().trim().isEmpty()) {
             String imagePath = "src/main/resources/upload/" + post.getAttachment();
             ImageIcon originalIcon = new ImageIcon(imagePath);
             if (originalIcon.getIconWidth() > 0) {
-                int maxWidth = 800;
-                int maxHeight = 400;
+                int maxWidth = 600; // 减小最大宽度
+                int maxHeight = 300; // 减小最大高度
                 Image image = originalIcon.getImage();
                 int width = image.getWidth(null);
                 int height = image.getHeight(null);
@@ -111,7 +116,15 @@ public class PostDetailFrame extends JFrame {
                 Image scaled = image.getScaledInstance(width, height, Image.SCALE_SMOOTH);
                 JLabel imageLabel = new JLabel(new ImageIcon(scaled));
                 imageLabel.setHorizontalAlignment(SwingConstants.CENTER);
-                postPanel.add(new JScrollPane(imageLabel), BorderLayout.NORTH);
+                imageLabel.setAlignmentX(Component.CENTER_ALIGNMENT);
+                
+                // 创建一个带滚动条的面板来容纳图片，以便在图片较大时可以滚动查看
+                JScrollPane imageScrollPane = new JScrollPane(imageLabel);
+                imageScrollPane.setPreferredSize(new Dimension(Math.min(width + 20, 620), Math.min(height + 20, 320)));
+                imageScrollPane.setMaximumSize(new Dimension(620, 320));
+                
+                contentContainer.add(imageScrollPane);
+                contentContainer.add(Box.createRigidArea(new Dimension(0, 10))); // 添加间距
             }
         }
 
@@ -127,8 +140,9 @@ public class PostDetailFrame extends JFrame {
         StyleSheet styleSheet = ((HTMLEditorKit) contentPane.getEditorKit()).getStyleSheet();
         styleSheet.addRule("body { font-family: 微软雅黑; font-size: 16pt; }");
         JScrollPane contentScroll = new JScrollPane(contentPane);
-        contentScroll.setPreferredSize(new Dimension(950, 200));
-        postPanel.add(contentScroll, BorderLayout.CENTER);
+        contentScroll.setPreferredSize(new Dimension(950, 150));
+        contentContainer.add(contentScroll);
+        contentContainer.add(Box.createRigidArea(new Dimension(0, 10))); // 添加间距
 
         // 信息面板
         JPanel infoPanel = new JPanel(new GridLayout(2, 4, 10, 5));
@@ -190,7 +204,12 @@ public class PostDetailFrame extends JFrame {
         }
 
         infoPanel.add(buttonRow);
-        postPanel.add(infoPanel, BorderLayout.SOUTH);
+        contentContainer.add(infoPanel);
+
+        // 将内容容器添加到面板
+        JScrollPane mainScrollPane = new JScrollPane(contentContainer);
+        mainScrollPane.setBorder(BorderFactory.createEmptyBorder(10, 10, 10, 10));
+        postPanel.add(mainScrollPane, BorderLayout.CENTER);
 
         return postPanel;
     }

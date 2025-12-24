@@ -20,7 +20,7 @@ public class HotSortStrategy implements SortStrategy {
         // 置顶内部按时间降序
         topped.sort(Comparator.comparing(Post::getCreateTime).reversed());
 
-        // 非置顶按点赞降序，然后时间降序
+        // 非置顶按点赞降序（从高到低），然后时间降序
         normal.sort(Comparator.comparingInt(Post::getLikes).reversed()
                 .thenComparing(Post::getCreateTime).reversed());
 
